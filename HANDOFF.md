@@ -148,7 +148,7 @@ Test stack on the computer: Dire Wolf/Graywolf not needed — use `kissattach` o
 | Packet mode issue | https://github.com/RadioFoundry/RadioFoundry/issues/1199 | Open, no maintainer reply yet. 5 design questions asked |
 | Mailmap PR | https://github.com/RadioFoundry/RadioFoundry/pull/1200 (`docs/mailmap-ke4axw`) | Open: "Mark Pratt KE4AXW" in `.mailmap` |
 | Channel number PR | https://github.com/RadioFoundry/RadioFoundry/pull/1207 (`feat/ui-home-channel-number`, commit 486fcd66) | Open. Settings > Display > Channel number (on by default). `ci.sh --quick` passed + 8 extra builds. Not yet tried on a radio |
-| Packet mode spec | `feat/aprs-kiss-packet-mode` (199bb035) | Pushed to fork only. Hold the PR until #1199 is answered |
+| Packet mode | `feat/aprs-kiss-packet-mode` on the fork: 199bb035 spec, 36565310 AX.25 every frame type, 3a0b0827 engine, 376ce03c radio core (CSMA, DCD, no retune), then step 4 (buffers, KISS mode row, "packet on <freq>", docs) | Host-tested, quick CI green. No PR yet: hold until #1199 is answered and the on-air test (section 8) is done |
 | These notes | `notes/handoff` branch on the fork (orphan, notes only; never PR it) | HANDOFF.md + ISSUE-kiss-packet-mode.md |
 
 ### Code gaps found for packet mode (also in #1199)
@@ -184,4 +184,101 @@ uses `aprs_flags2` 0x80 (the last free APRS settings bit).
 3. When #1199 is answered: first code change = `ax25_decode` + `HDLC_FRAME_MIN` for S/U frames, with host tests that
    APRS mode still accepts only UI frames.
 4. Build the C-SKY compiler and get RadioFoundry on the DM-32UV.
+
+---
+
+## 8. On-air test plan: Fedora / EmComm Tools (packet mode to Winlink)
+
+Goal: a real Winlink session from PAT through the MD-UV390 in KISS packet mode.
+
+```
+PAT --AGWPE (TCP 8000)--> tncd (does AX.25 connected mode) --KISS (USB serial)--> MD-UV390 --RF 145.050--> WC4EOC-8
+```
+
+Why tncd and not kissattach: macOS has no AX.25 stack, and tncd's README says Linux kernel 7.1 removed native AX.25.
+tncd works on any kernel and PAT already speaks AGWPE (it is what PAT uses with Dire Wolf). Check anyway:
+`uname -r` and `modinfo ax25`.
+
+Clean room: PAT, tncd and Dire Wolf are tools only. Never read Dire Wolf's source (GPL); running it is fine.
+
+### 8.1 The firmware
+- Build from `feat/aprs-kiss-packet-mode` (5 W MD-UV390 = default image, no `POWER=`):
+  `make BOARD=mduv380` -> `build/mduv380/rfoundry_mduv380.bin`. On Fedora x86_64 the pinned compiler comes from
+  `tools/install-arm-toolchain.sh`. Or copy the .bin built on the Mac (shared drive).
+- Flash: web installer in Chrome, build step -> "Use my own firmware build" -> the .bin. Bootloader: hold PTT + SK1,
+  power on (screen dark), release. (Or `rfoundry flash build/mduv380/rfoundry_mduv380.bin --board mduv380`.)
+- Linux serial access: your user in the `dialout` group (`sudo usermod -aG dialout $USER`, log in again).
+
+### 8.2 The radio
+1. 145.050 FM: a simplex channel (with WC4EOC-8's tone if it needs one) or the FM VFO.
+2. The APRS page's first line must show KE4AXW-7 (callsign = the codeplug's radio name).
+3. OK 6 8 (Tools > APRS): KISS on USB On; KISS mode (row above SSID, Up twice from the top) Packet.
+   The page must say "KE4AXW-7 packet on 145.050" and "KISS packet mode: APRS waits." Any other reason line
+   (not FM, not amateur, scanning) stops packets: fix it first.
+   The same from a terminal: `python3 tools/rfoundry_debug.py aprs set kiss 1` and `... aprs set packet 1`.
+4. Power: a level that reaches the gateway (packet uses the radio's current power, as PTT).
+
+### 8.3 tncd
+```bash
+curl -fsSL https://tncd.dev/rpm/tncd.repo | sudo tee /etc/yum.repos.d/tncd.repo   # from tncd's README
+sudo dnf install tncd
+ls -l /dev/serial/by-id/          # the radio's port, radio plugged in (usually /dev/ttyACM0)
+```
+`/etc/tncd.ini` (or `~/tncd.ini`):
+```ini
+[server]
+listen_host = 127.0.0.1
+listen_port = 8000
+
+[client.0]
+type = serial
+device = /dev/serial/by-id/<the radio's entry>    # or usb:1FC9:0094 (the radio's USB ID; Linux only)
+serial_baudrate = 115200
+ota_baudrate = 1200
+
+[kiss.0]
+tx_delay = 30
+persistence = 63
+slot_time = 10
+tx_tail = 0
+```
+Run in a terminal with frame logging (this is also the monitor): `tncd -c /etc/tncd.ini -v`
+
+Note: tncd holds the serial port, so the debug link (`tools/rfoundry_debug.py`) can't open it at the same time.
+Read the radio's counters before and after a session, not during.
+
+### 8.4 EmComm Tools menu item ("Packet: external KISS TNC (USB)")
+Stock ETC selects modes with `et-mode`; the Fedora install may differ, so look first:
+- find the mode menu script and how its packet mode starts Dire Wolf (and rigctld)
+- `~/.config/pat/config.json`: expect `"ax25": {"engine": "agwpe"}` and `"agwpe": {"addr": "localhost:8000", ...}`
+
+The new item: stop Dire Wolf (and rigctld if that mode uses it), then start tncd with the config above on port 8000,
+Dire Wolf's AGWPE port, so PAT needs no change. Works for any USB KISS TNC (the TH-D75's KISS mode too). It lives on
+the Fedora machine only: never part of the RadioFoundry repo or PR.
+
+### 8.5 PAT
+- `pat configure`: mycall KE4AXW, secure_login_password (Winlink), locator, ax25 engine agwpe, agwpe addr
+  localhost:8000, radio_port 0.
+- Compose a short message to yourself, then `pat connect ax25+agwpe:///WC4EOC-8` (or `pat http` -> Connect).
+
+### 8.6 Expected
+- tncd log: SABM to WC4EOC-8, UA back (connected), I frames / RR, DISC / UA at the end.
+- Radio: red TX for each of our frames, receiving the gateway between them on 145.050 (normal receive).
+- PAT: the exchange completes; the message arrives.
+
+### 8.7 If it fails
+| Symptom | Likely cause |
+|---|---|
+| tncd can't open the port | wrong device, not in `dialout`, or another program (web installer, debug tool) has it |
+| SABM logged, radio never keys | KISS mode not Packet, or a reason line on the APRS page (callsign, not FM, scanning) |
+| Radio keys, no UA | out of range, wrong frequency or tone, too little power |
+| UA, then stalls / retries | receive or turnaround timing: the tncd -v log is the data needed |
+
+### 8.8 Bring back
+- the `tncd -v` log of the session (works or fails), PAT's output
+- radio counters after: `python3 tools/rfoundry_debug.py --port /dev/ttyACM0 view --section aprs` -> aprs.packet, pk_block, rf_sent,
+  rf_busy, rf_failed, duty_holds, host_in, host_out, host_dropped, rx_frames
+- a photo of the APRS page in packet mode
+These are the PR's "on the radio" evidence, and `tests/hil/features.toml` lists the planned HIL test
+`test_aprs_packet_mode_on_air` to automate this later.
 

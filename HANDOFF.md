@@ -148,7 +148,7 @@ Test stack on the computer: Dire Wolf/Graywolf not needed — use `kissattach` o
 | Packet mode issue | https://github.com/RadioFoundry/RadioFoundry/issues/1199 | Open, no maintainer reply yet. 5 design questions asked |
 | Mailmap PR | https://github.com/RadioFoundry/RadioFoundry/pull/1200 (`docs/mailmap-ke4axw`) | Open: "Mark Pratt KE4AXW" in `.mailmap` |
 | Channel number PR | https://github.com/RadioFoundry/RadioFoundry/pull/1207 (`feat/ui-home-channel-number`, commit 486fcd66) | Open. Settings > Display > Channel number (on by default). `ci.sh --quick` passed + 8 extra builds. Not yet tried on a radio |
-| Packet mode | `feat/aprs-kiss-packet-mode` on the fork: 199bb035 spec, 36565310 AX.25 every frame type, 3a0b0827 engine, 376ce03c radio core (CSMA, DCD, no retune), then step 4 (buffers, KISS mode row, "packet on <freq>", docs) | Host-tested, quick CI green. No PR yet: hold until #1199 is answered and the on-air test (section 8) is done |
+| Packet mode | `feat/aprs-kiss-packet-mode` on the fork: 199bb035 spec, 36565310 AX.25 every frame type, 3a0b0827 engine, 376ce03c radio core (CSMA, DCD, no retune), 8db23535 buffers, KISS mode row, "packet on <freq>", docs | Host-tested, quick CI green. No PR yet: hold until #1199 is answered and the on-air test (section 8) is done |
 | These notes | `notes/handoff` branch on the fork (orphan, notes only; never PR it) | HANDOFF.md + ISSUE-kiss-packet-mode.md |
 
 ### Code gaps found for packet mode (also in #1199)
@@ -202,7 +202,7 @@ tncd works on any kernel and PAT already speaks AGWPE (it is what PAT uses with 
 Clean room: PAT, tncd and Dire Wolf are tools only. Never read Dire Wolf's source (GPL); running it is fine.
 
 ### 8.1 The firmware
-- Build from `feat/aprs-kiss-packet-mode` (5 W MD-UV390 = default image, no `POWER=`):
+- Build from `feat/aprs-kiss-packet-mode` at 8db23535 or later (5 W MD-UV390 = default image, no `POWER=`):
   `make BOARD=mduv380` -> `build/mduv380/rfoundry_mduv380.bin`. On Fedora x86_64 the pinned compiler comes from
   `tools/install-arm-toolchain.sh`. Or copy the .bin built on the Mac (shared drive).
 - Flash: web installer in Chrome, build step -> "Use my own firmware build" -> the .bin. Bootloader: hold PTT + SK1,
@@ -213,7 +213,7 @@ Clean room: PAT, tncd and Dire Wolf are tools only. Never read Dire Wolf's sourc
 1. 145.050 FM: a simplex channel (with WC4EOC-8's tone if it needs one) or the FM VFO.
 2. The APRS page's first line must show KE4AXW-7 (callsign = the codeplug's radio name).
 3. OK 6 8 (Tools > APRS): KISS on USB On; KISS mode (row above SSID, Up twice from the top) Packet.
-   The page must say "KE4AXW-7 packet on 145.050" and "KISS packet mode: APRS waits." Any other reason line
+   The page must say "KE4AXW-7 packet on 145.050" and "Packet mode: APRS waits." Any other reason line
    (not FM, not amateur, scanning) stops packets: fix it first.
    The same from a terminal: `python3 tools/rfoundry_debug.py aprs set kiss 1` and `... aprs set packet 1`.
 4. Power: a level that reaches the gateway (packet uses the radio's current power, as PTT).
@@ -281,4 +281,8 @@ the Fedora machine only: never part of the RadioFoundry repo or PR.
 - a photo of the APRS page in packet mode
 These are the PR's "on the radio" evidence, and `tests/hil/features.toml` lists the planned HIL test
 `test_aprs_packet_mode_on_air` to automate this later.
+
+Size note for the PR: the MD-UV380 maximal build (every switch, es and it) keeps only 152 B of its app region with packet
+mode (760 B before step 4). The shipped image has about 29.8 KB free. Say so in the PR: the maintainers decide how much
+room that build keeps.
 

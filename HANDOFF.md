@@ -133,9 +133,10 @@ Test stack on the computer: Dire Wolf/Graywolf not needed — use `kissattach` o
 - [x] Read `core/aprs/aprs_ax25.c` TX job + RX gate; confirm the watch-outs
 - [x] File the feature issue: https://github.com/RadioFoundry/RadioFoundry/issues/1199 (2026-11-27)
 - [x] Write `docs/spec/aprs.md` §9.2 Packet mode (commit 199bb035 on `feat/aprs-kiss-packet-mode`, pushed to the fork; no PR yet)
-- [ ] Implement + host tests
+- [x] Implement + host tests (quick CI green; see section 7)
+- [x] On-air test, section 8: Winlink message sent through WC4EOC-8 (2026-11-27, PASS, see 8.9)
 - [ ] `JOBS=8 tools/ci.sh` → "all checks passed"
-- [ ] PR with template filled
+- [ ] PR with template filled (on-air evidence: `evidence/2026-11-27-winlink-wc4eoc8/` on this branch)
 
 ---
 
@@ -148,7 +149,7 @@ Test stack on the computer: Dire Wolf/Graywolf not needed — use `kissattach` o
 | Packet mode issue | https://github.com/RadioFoundry/RadioFoundry/issues/1199 | Open, no maintainer reply yet. 5 design questions asked |
 | Mailmap PR | https://github.com/RadioFoundry/RadioFoundry/pull/1200 (`docs/mailmap-ke4axw`) | Open: "Mark Pratt KE4AXW" in `.mailmap` |
 | Channel number PR | https://github.com/RadioFoundry/RadioFoundry/pull/1207 (`feat/ui-home-channel-number`, commit 486fcd66) | Open. Settings > Display > Channel number (on by default). `ci.sh --quick` passed + 8 extra builds. Not yet tried on a radio |
-| Packet mode | `feat/aprs-kiss-packet-mode` on the fork: 199bb035 spec, 36565310 AX.25 every frame type, 3a0b0827 engine, 376ce03c radio core (CSMA, DCD, no retune), 8db23535 buffers, KISS mode row, "packet on <freq>", docs | Host-tested, quick CI green. No PR yet: hold until #1199 is answered and the on-air test (section 8) is done |
+| Packet mode | `feat/aprs-kiss-packet-mode` on the fork: 199bb035 spec, 36565310 AX.25 every frame type, 3a0b0827 engine, 376ce03c radio core (CSMA, DCD, no retune), 8db23535 buffers, KISS mode row, "packet on <freq>", docs | Host-tested, quick CI green. **On-air test passed 2026-11-27** (8.9). No PR yet: hold until #1199 is answered |
 | These notes | `notes/handoff` branch on the fork (orphan, notes only; never PR it) | HANDOFF.md + ISSUE-kiss-packet-mode.md |
 
 ### Code gaps found for packet mode (also in #1199)
@@ -178,12 +179,27 @@ uses `aprs_flags2` 0x80 (the last free APRS settings bit).
 - Local-only git remote `josh` = https://github.com/joshuafuller/RadioFoundry.git (for comparing his `wip/aprs`).
 - `.git/info/exclude`: `HANDOFF.md`, `ISSUE-*.md`.
 
+### Fedora PC set-up (done 2026-11-27)
+- Clone at `~/ClaudeProjects/radiofoundry` (origin = fork, upstream = RadioFoundry). Submodules + pinned ARM
+  toolchain installed, but no `make`/`gcc` yet (`sudo dnf install make gcc`): firmware was built on the Mac.
+- tncd 2.1.0: its RPMs are unsigned, the repo metadata is signed (key E0EB 974D ... BD11 2E47), so
+  `/etc/yum.repos.d/tncd.repo` has `gpgcheck=0` + `repo_gpgcheck=1`. tncd.service disabled (the menu starts it).
+- Radio Station menu (`~/radio/bin/radio`, local only, never in the repo): new radio "RadioFoundry radio (USB KISS)"
+  → `radio rfoundry winlink`. Finds the radio by USB ID 1fc9:0094, renders `templates/tncd-rfoundry-usb.ini`,
+  starts `radio-tncd@rfoundry-usb`, restarts Pat. `RF_SERIAL` in `~/radio/radio.conf` overrides the port.
+- Pat config already AGWPE localhost:8000. Its alias `WC4EOC-8` is Telnet: use `pat connect ax25+agwpe:///WC4EOC-8`.
+- No pip: `rfoundry_debug.py` needs pyserial (`sudo dnf install python3-pyserial`, or a venv).
+- The radio enumerates as `usb-RadioFoundry_MD-UV380_...` (/dev/ttyACM0), here through a USB-C hub.
+
 ### Next
-1. Test PR #1207 on the MD-UV390; add photos (number on / off) to the PR.
-2. Watch #1199 / #1200 / #1207 for maintainer comments.
-3. When #1199 is answered: first code change = `ax25_decode` + `HDLC_FRAME_MIN` for S/U frames, with host tests that
+1. On the Mac: `JOBS=8 tools/ci.sh` all green, then the packet mode PR with the 8.9
+   evidence (PR title in section 4). Add the APRS page photo and the size note (end of 8.8) to the PR.
+2. Check `aprs.rx_hdlc_frames` (1) vs `aprs.rx_frames` (12) after the on-air session: same thing counted? A reviewer may ask.
+3. Test PR #1207 on the MD-UV390; add photos (number on / off) to the PR.
+4. Watch #1199 / #1200 / #1207 for maintainer comments.
+5. When #1199 is answered: first code change = `ax25_decode` + `HDLC_FRAME_MIN` for S/U frames, with host tests that
    APRS mode still accepts only UI frames.
-4. Build the C-SKY compiler and get RadioFoundry on the DM-32UV.
+6. Build the C-SKY compiler and get RadioFoundry on the DM-32UV.
 
 ---
 
@@ -286,3 +302,14 @@ Size note for the PR: the MD-UV380 maximal build (every switch, es and it) keeps
 mode (760 B before step 4). The shipped image has about 29.8 KB free. Say so in the PR: the maintainers decide how much
 room that build keeps.
 
+### 8.9 Result (2026-11-27): PASS
+Fedora 45 (kernel 7.3.4, no AX.25 module) → Pat (agwpe) → tncd 2.1.0 → KISS over USB → MD-UV390 in KISS packet mode
+→ 145.050 FM (VFO, no tone) → WC4EOC-8.
+- 18:06:23 connect, 18:06:28 connected (AX.25), 18:06:31 `CMS via WC4EOC >`.
+- B2F: `FC EM 2C6WLT5HW7O4 225 195 0`, `FS Y`, "Remote accepted 2C6WLT5HW7O4", `FF` / `FQ`; 18:06:46 normal disconnect.
+- tncd: no warnings, retries or timeouts.
+- Radio counters after: host_in 11, rf_sent 7 (several frames per keyup), rf_failed 0, rf_busy 0, duty_holds 0,
+  rx_frames 12, host_out 12, host_dropped 0, rx_bad 0, rx_fcs_errors 0, rx_aborts 5, rx_hdlc_frames 1 (see 7 Next 2).
+- Files: `evidence/2026-11-27-winlink-wc4eoc8/` on this branch (SUMMARY.md, tncd.log, pat-session.txt,
+  radio-aprs.txt, tncd ini). Position lines and the B2F login challenge were left out.
+- Flashed image: built on the Mac from 8db23535. Still to add: APRS page photo.

@@ -1,0 +1,14 @@
+2026/11/27 18:06:23 AGWPE TNC (2.0) initialized
+2026/11/27 18:06:23 Connecting to WC4EOC-8 (ax25+agwpe)...
+2026/11/27 18:06:28 Connected to WC4EOC-8 (AX.25)
+[WL2K-5.0-B2FWIHJM$]
+CMS via WC4EOC >
+>FC EM 2C6WLT5HW7O4 225 195 0
+>F> A0
+FS Y
+Remote accepted 2C6WLT5HW7O4
+Transmitting [test] [offset 0]
+[352B blob data]
+FF
+>FQ
+2026/11/27 18:06:46 Disconnected.

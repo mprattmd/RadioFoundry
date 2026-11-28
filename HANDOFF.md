@@ -136,7 +136,7 @@ Test stack on the computer: Dire Wolf/Graywolf not needed — use `kissattach` o
 - [x] Implement + host tests (quick CI green; see section 7)
 - [x] On-air test, section 8: Winlink message sent through WC4EOC-8 (2026-11-27, PASS, see 8.9)
 - [ ] `JOBS=8 tools/ci.sh` → "all checks passed"
-- [ ] PR with template filled (on-air evidence: `evidence/2026-11-27-winlink-wc4eoc8/` on this branch)
+- [x] PR with template filled: draft https://github.com/RadioFoundry/RadioFoundry/pull/1212 (2026-11-27; quick CI green at 8db23535, MD-UV380 maximal 180 B free). Update posted on #1199
 
 ---
 
